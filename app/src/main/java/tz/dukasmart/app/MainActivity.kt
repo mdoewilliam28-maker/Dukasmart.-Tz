@@ -214,7 +214,7 @@ private fun SalesScreen(sales: List<Sale>, products: List<Product>, onSell: (Pro
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
             item { Text("Quick checkout", style = MaterialTheme.typography.titleMedium) }
             items(products, key = { "p${it.id}" }) { p ->
-                ListRow(p.name, "Available: ${p.quantity} • ${money(p.sellPrice)}", trailing = {
+                ListRow(p.name, "Available: ${p.quantity} • ${money(p.sellPrice)}", action = {
                     TextButton(enabled = p.quantity > 0, onClick = { onSell(p) }) { Text("Sell") }
                 })
             }
