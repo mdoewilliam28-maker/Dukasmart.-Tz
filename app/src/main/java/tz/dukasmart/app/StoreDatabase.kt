@@ -53,6 +53,7 @@ interface StoreDao {
   if(incomes.isNotEmpty()) putIncomes(incomes)
  }
  @Query("UPDATE products SET quantity = :quantity WHERE id = :id") suspend fun updateQuantity(id: Long, quantity: Int)
+ @Query("UPDATE products SET quantity = :quantity WHERE id = :id") suspend fun addStock(id: Long, quantity: Int)
  @Transaction suspend fun completeSale(product: Product, count: Int) {
   require(count > 0 && product.quantity >= count)
   addSale(Sale(productName = product.name, quantity = count, unitPrice = product.sellPrice, total = product.sellPrice * count))
