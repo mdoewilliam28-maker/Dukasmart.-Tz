@@ -40,6 +40,7 @@ private enum class Tab(val label:String) { HOME("Home"), SALES("Sales"), STOCK("
  var tab by remember { mutableStateOf(Tab.HOME) }
  var dialog by remember { mutableStateOf("") }
  var notice by remember { mutableStateOf("") }
+ var showTranslator by remember { mutableStateOf(false) }
  val products by dao.products().collectAsStateWithLifecycle(emptyList())
  val sales by dao.sales().collectAsStateWithLifecycle(emptyList())
  val expenses by dao.expenses().collectAsStateWithLifecycle(emptyList())
@@ -106,14 +107,14 @@ private enum class Tab(val label:String) { HOME("Home"), SALES("Sales"), STOCK("
      Tab.STOCK -> StockScreen(products,{dialog="product"},{p-> if(p.quantity>0) scope.launch { dao.completeSale(p,1); notice="Sale saved." } else notice="Out of stock." },{p->dialog="restock:${p.id}"})
      Tab.SALES -> SalesScreen(sales,products,{p->if(p.quantity>0) scope.launch { dao.completeSale(p,1); notice="Sale saved." } else notice="Out of stock."})
      Tab.MONEY -> MoneyScreen(incomes,expenses,todayIncome,todayExpenses,{dialog="income"},{dialog="expense"})
-     Tab.MORE -> MoreScreen({csvLauncher.launch("DukaSmart-sales.csv")},{backupLauncher.launch("DukaSmart-backup.json")},{restoreLauncher.launch(arrayOf("application/json","text/*"))},{tab=Tab.MONEY},{tab=Tab.MORE})
+     Tab.MORE -> if(showTranslator) Column { TextButton(onClick={showTranslator=false}) { Text("← Back to tools") }; TranslatorScreen() } else MoreScreen({csvLauncher.launch("DukaSmart-sales.csv")},{backupLauncher.launch("DukaSmart-backup.json")},{restoreLauncher.launch(arrayOf("application/json","text/*"))},{tab=Tab.MONEY},{showTranslator=true})
     }
    }
   }
   when {
    dialog=="product" -> ProductDialog({dialog=""}) { p->scope.launch { dao.addProduct(p); notice="Product saved." }; dialog="" }
-   dialog=="income" -> MoneyEntryDialog("Add money / income","Source or reason") { title,amount->scope.launch { dao.addIncome(Income(title=title,amount=amount)); notice="Money added to records." }; dialog="" }
-   dialog=="expense" -> MoneyEntryDialog("Add expense","Expense description") { title,amount->scope.launch { dao.addExpense(Expense(title=title,amount=amount)); notice="Expense saved." }; dialog="" }
+   dialog=="income" -> MoneyEntryDialog("Add money / income","Source or reason",{dialog=""}) { title,amount->scope.launch { dao.addIncome(Income(title=title,amount=amount)); notice="Money added to records." }; dialog="" }
+   dialog=="expense" -> MoneyEntryDialog("Add expense","Expense description",{dialog=""}) { title,amount->scope.launch { dao.addExpense(Expense(title=title,amount=amount)); notice="Expense saved." }; dialog="" }
    dialog.startsWith("restock:") -> {
     val id=dialog.substringAfter(":").toLongOrNull()
     val product=products.firstOrNull { it.id==id }
@@ -215,12 +216,12 @@ private enum class Tab(val label:String) { HOME("Home"), SALES("Sales"), STOCK("
   OutlinedTextField(sell,{sell=it},label={Text("Selling price (TZS)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
  }},confirmButton={TextButton(enabled=name.isNotBlank()&&(qty.toIntOrNull()?:-1)>=0&&(buy.toLongOrNull()?:-1)>=0&&(sell.toLongOrNull()?:0)>0,onClick={onSave(Product(name=name.trim(),sku=sku.trim(),category=category.trim().ifBlank{"General"},quantity=qty.toInt(),buyPrice=buy.toLong(),sellPrice=sell.toLong()))}){Text("Save")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
-@Composable private fun MoneyEntryDialog(title:String,descriptionLabel:String,onSave:(String,Long)->Unit) {
+@Composable private fun MoneyEntryDialog(title:String,descriptionLabel:String,onDismiss:()->Unit,onSave:(String,Long)->Unit) {
  var description by remember{mutableStateOf("")}; var amount by remember{mutableStateOf("")}
- AlertDialog(onDismissRequest={},title={Text(title)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+ AlertDialog(onDismissRequest=onDismiss,title={Text(title)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
   OutlinedTextField(description,{description=it},label={Text(descriptionLabel)},singleLine=true)
   OutlinedTextField(amount,{amount=it},label={Text("Amount (TZS)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
- }},confirmButton={TextButton(enabled=description.isNotBlank()&&(amount.toLongOrNull()?:0)>0,onClick={onSave(description.trim(),amount.toLong())}){Text("Save record")}},dismissButton={TextButton(onClick={}){Text("Enter details")}})
+ }},confirmButton={TextButton(enabled=description.isNotBlank()&&(amount.toLongOrNull()?:0)>0,onClick={onSave(description.trim(),amount.toLong())}){Text("Save record")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 @Composable private fun RestockDialog(product:Product,onDismiss:()->Unit,onAdd:(Int)->Unit) {
  var count by remember{mutableStateOf("")}
