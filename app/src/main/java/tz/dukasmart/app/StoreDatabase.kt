@@ -65,6 +65,7 @@ interface StoreDao {
     @Insert suspend fun addSale(sale: Sale)
     @Query("UPDATE products SET quantity = :quantity WHERE id = :id") suspend fun updateQuantity(id: Long, quantity: Int)
     @Query("UPDATE customers SET balance = balance + :amount WHERE id = :id") suspend fun addCustomerDebt(id: Long, amount: Long)
+    @Query("UPDATE customers SET balance = CASE WHEN balance > :amount THEN balance - :amount ELSE 0 END WHERE id = :id") suspend fun recordCustomerPayment(id: Long, amount: Long)
     @Transaction
     suspend fun completeSale(product: Product, count: Int) {
         require(count > 0 && product.quantity >= count)
