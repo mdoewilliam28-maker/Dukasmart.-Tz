@@ -63,6 +63,19 @@ interface StoreDao {
     @Insert suspend fun addExpense(expense: Expense)
     @Insert suspend fun addCustomer(customer: Customer)
     @Insert suspend fun addSale(sale: Sale)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putProducts(items: List<Product>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSales(items: List<Sale>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putCustomers(items: List<Customer>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putExpenses(items: List<Expense>)
+    @Query("DELETE FROM products") suspend fun clearProducts()
+    @Query("DELETE FROM sales") suspend fun clearSales()
+    @Query("DELETE FROM customers") suspend fun clearCustomers()
+    @Query("DELETE FROM expenses") suspend fun clearExpenses()
+    @Transaction
+    suspend fun restoreBackup(products: List<Product>, sales: List<Sale>, customers: List<Customer>, expenses: List<Expense>) {
+        clearProducts(); clearSales(); clearCustomers(); clearExpenses()
+        putProducts(products); putSales(sales); putCustomers(customers); putExpenses(expenses)
+    }
     @Query("UPDATE products SET quantity = :quantity WHERE id = :id") suspend fun updateQuantity(id: Long, quantity: Int)
     @Query("UPDATE customers SET balance = balance + :amount WHERE id = :id") suspend fun addCustomerDebt(id: Long, amount: Long)
     @Query("UPDATE customers SET balance = CASE WHEN balance > :amount THEN balance - :amount ELSE 0 END WHERE id = :id") suspend fun recordCustomerPayment(id: Long, amount: Long)
