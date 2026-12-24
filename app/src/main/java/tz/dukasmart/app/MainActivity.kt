@@ -1,6 +1,9 @@
 package tz.dukasmart.app
 
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -51,6 +54,39 @@ private fun DukaSmartApp(dao: StoreDao) {
     val todayExpenses by dao.expensesSince(todayStart).collectAsStateWithLifecycle(0L)
     val lowStock by dao.lowStockCount().collectAsStateWithLifecycle(0)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            val csv = buildString {
+                appendLine("Date,Product,Quantity,Unit Price TZS,Total TZS")
+                sales.forEach { sale ->
+                    appendLine("\"${sale.createdAt}\",\"${sale.productName.replace("\"", "\"\"")}\",${sale.quantity},${sale.unitPrice},${sale.total}")
+                }
+            }
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) } }
+                .onSuccess { notice = "Sales CSV exported." }
+                .onFailure { notice = "Export failed: ${it.localizedMessage}" }
+        }
+    }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val backup = buildString {
+                append("{\"format\":\"DukaSmartTZ-backup-v1\",\"createdAt\":${System.currentTimeMillis()},")
+                append("\"products\":[")
+                append(products.joinToString(",") { "{\"id\":${it.id},\"name\":\"${jsonEscape(it.name)}\",\"sku\":\"${jsonEscape(it.sku)}\",\"category\":\"${jsonEscape(it.category)}\",\"quantity\":${it.quantity},\"buyPrice\":${it.buyPrice},\"sellPrice\":${it.sellPrice}}" })
+                append("],\"sales\":[")
+                append(sales.joinToString(",") { "{\"id\":${it.id},\"productName\":\"${jsonEscape(it.productName)}\",\"quantity\":${it.quantity},\"unitPrice\":${it.unitPrice},\"total\":${it.total},\"createdAt\":${it.createdAt}}" })
+                append("],\"customers\":[")
+                append(customers.joinToString(",") { "{\"id\":${it.id},\"name\":\"${jsonEscape(it.name)}\",\"phone\":\"${jsonEscape(it.phone)}\",\"balance\":${it.balance}}" })
+                append("],\"expenses\":[")
+                append(expenses.joinToString(",") { "{\"id\":${it.id},\"title\":\"${jsonEscape(it.title)}\",\"amount\":${it.amount},\"createdAt\":${it.createdAt}}" })
+                append("]}")
+            }
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(backup) } }
+                .onSuccess { notice = "Backup file exported. Keep it somewhere safe." }
+                .onFailure { notice = "Backup failed: ${it.localizedMessage}" }
+        }
+    }
     var notice by remember { mutableStateOf("") }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -117,7 +153,7 @@ private fun DukaSmartApp(dao: StoreDao) {
                     }, onPayment = { customer, amount ->
                         scope.launch { dao.recordCustomerPayment(customer.id, amount); notice = "Customer payment recorded." }
                     })
-                    Tab.MORE -> MoreScreen(expenses, todaySales, todayExpenses, onExpense = { dialog = "expense" }, onReports = { tab = Tab.HOME })
+                    Tab.MORE -> MoreScreen(expenses, todaySales, todayExpenses, onExpense = { dialog = "expense" }, onReports = { tab = Tab.HOME }, onExportCsv = { csvLauncher.launch("DukaSmart-sales.csv") }, onBackup = { backupLauncher.launch("DukaSmart-backup.json") })
                 }
             }
         }
@@ -269,10 +305,12 @@ private fun CustomersScreen(customers: List<Customer>, onAdd: () -> Unit, onDebt
 }
 
 @Composable
-private fun MoreScreen(expenses: List<Expense>, sales: Long, totalExpenses: Long, onExpense: () -> Unit, onReports: () -> Unit) {
+private fun MoreScreen(expenses: List<Expense>, sales: Long, totalExpenses: Long, onExpense: () -> Unit, onReports: () -> Unit, onExportCsv: () -> Unit, onBackup: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Text("More", Modifier.padding(top = 14.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Button(onClick = onExpense, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Text("Record expense") }
+        OutlinedButton(onClick = onExportCsv, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Text("Export sales CSV") }
+        OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Backup, null); Text("Create JSON backup") }
         Card(Modifier.fillMaxWidth().padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Today's summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -376,3 +414,9 @@ private fun CustomerDialog(onDismiss: () -> Unit, onSave: (Customer) -> Unit) {
 
 private fun money(value: Long): String = "TZS " + NumberFormat.getNumberInstance(Locale("en", "TZ")).format(value)
 private fun dateTime(value: Long): String = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(value))
+
+private fun jsonEscape(value: String): String = value
+    .replace("\\\\", "\\\\\\\\")
+    .replace("\"", "\\\"\"")
+    .replace("\\n", "\\\\n")
+    .replace("\\r", "\\\\r")
