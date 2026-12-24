@@ -1,6 +1,7 @@
 package tz.dukasmart.app
 
 import android.os.Bundle
+import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +57,37 @@ private fun DukaSmartApp(dao: StoreDao) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var notice by remember { mutableStateOf("") }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Could not open backup file")
+                val root = JSONObject(raw)
+                require(root.optString("format") == "DukaSmartTZ-backup-v1") { "Unsupported backup file" }
+                val pArray = root.getJSONArray("products")
+                val sArray = root.getJSONArray("sales")
+                val cArray = root.getJSONArray("customers")
+                val eArray = root.getJSONArray("expenses")
+                val restoredProducts = (0 until pArray.length()).map { i ->
+                    val o = pArray.getJSONObject(i)
+                    Product(o.optLong("id"), o.optString("name"), o.optString("sku"), o.optString("category", "General"), o.optInt("quantity"), o.optLong("buyPrice"), o.optLong("sellPrice"))
+                }
+                val restoredSales = (0 until sArray.length()).map { i ->
+                    val o = sArray.getJSONObject(i)
+                    Sale(o.optLong("id"), o.optString("productName"), o.optInt("quantity"), o.optLong("unitPrice"), o.optLong("total"), o.optLong("createdAt"))
+                }
+                val restoredCustomers = (0 until cArray.length()).map { i ->
+                    val o = cArray.getJSONObject(i)
+                    Customer(o.optLong("id"), o.optString("name"), o.optString("phone"), o.optLong("balance"))
+                }
+                val restoredExpenses = (0 until eArray.length()).map { i ->
+                    val o = eArray.getJSONObject(i)
+                    Expense(o.optLong("id"), o.optString("title"), o.optLong("amount"), o.optLong("createdAt"))
+                }
+                scope.launch { dao.restoreBackup(restoredProducts, restoredSales, restoredCustomers, restoredExpenses); notice = "Backup restored successfully." }
+            }.onFailure { notice = "Restore failed: ${it.localizedMessage}" }
+        }
+    }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             val csv = buildString {
@@ -311,6 +343,7 @@ private fun MoreScreen(expenses: List<Expense>, sales: Long, totalExpenses: Long
         Button(onClick = onExpense, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Text("Record expense") }
         OutlinedButton(onClick = onExportCsv, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Text("Export sales CSV") }
         OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Backup, null); Text("Create JSON backup") }
+        OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Restore, null); Text("Restore JSON backup") }
         Card(Modifier.fillMaxWidth().padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Today's summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
