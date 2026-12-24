@@ -55,6 +55,7 @@ private fun DukaSmartApp(dao: StoreDao) {
     val lowStock by dao.lowStockCount().collectAsStateWithLifecycle(0)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var notice by remember { mutableStateOf("") }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             val csv = buildString {
@@ -87,7 +88,6 @@ private fun DukaSmartApp(dao: StoreDao) {
                 .onFailure { notice = "Backup failed: ${it.localizedMessage}" }
         }
     }
-    var notice by remember { mutableStateOf("") }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFFD4AF37),
