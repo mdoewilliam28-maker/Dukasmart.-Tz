@@ -416,7 +416,7 @@ private fun money(value: Long): String = "TZS " + NumberFormat.getNumberInstance
 private fun dateTime(value: Long): String = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(value))
 
 private fun jsonEscape(value: String): String = value
-    .replace("\\\\", "\\\\\\\\")
-    .replace("\"", "\\\"\"")
-    .replace("\\n", "\\\\n")
-    .replace("\\r", "\\\\r")
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\n", "\\n")
+    .replace("\r", "\\r")
