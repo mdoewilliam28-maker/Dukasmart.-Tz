@@ -114,6 +114,8 @@ private fun DukaSmartApp(dao: StoreDao) {
                     })
                     Tab.CUSTOMERS -> CustomersScreen(customers, onAdd = { dialog = "customer" }, onDebt = { customer, amount ->
                         scope.launch { dao.addCustomerDebt(customer.id, amount); notice = "Customer balance updated." }
+                    }, onPayment = { customer, amount ->
+                        scope.launch { dao.recordCustomerPayment(customer.id, amount); notice = "Customer payment recorded." }
                     })
                     Tab.MORE -> MoreScreen(expenses, todaySales, todayExpenses, onExpense = { dialog = "expense" }, onReports = { tab = Tab.HOME })
                 }
@@ -226,8 +228,9 @@ private fun SalesScreen(sales: List<Sale>, products: List<Product>, onSell: (Pro
 }
 
 @Composable
-private fun CustomersScreen(customers: List<Customer>, onAdd: () -> Unit, onDebt: (Customer, Long) -> Unit) {
+private fun CustomersScreen(customers: List<Customer>, onAdd: () -> Unit, onDebt: (Customer, Long) -> Unit, onPayment: (Customer, Long) -> Unit) {
     var selected by remember { mutableStateOf<Customer?>(null) }
+    var paymentMode by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -242,7 +245,10 @@ private fun CustomersScreen(customers: List<Customer>, onAdd: () -> Unit, onDebt
                         Text(c.name, fontWeight = FontWeight.SemiBold)
                         Text(c.phone.ifBlank { "No phone number" }, style = MaterialTheme.typography.bodySmall)
                         Text("Outstanding: ${money(c.balance)}", color = MaterialTheme.colorScheme.primary)
-                        TextButton(onClick = { selected = c; amount = "" }) { Text("Add debt") }
+                        Row {
+                            TextButton(onClick = { selected = c; amount = ""; paymentMode = false }) { Text("Add debt") }
+                            TextButton(onClick = { selected = c; amount = ""; paymentMode = true }, enabled = c.balance > 0) { Text("Record payment") }
+                        }
                     }
                 }
             }
@@ -251,12 +257,12 @@ private fun CustomersScreen(customers: List<Customer>, onAdd: () -> Unit, onDebt
     selected?.let { c ->
         AlertDialog(
             onDismissRequest = { selected = null },
-            title = { Text("Add debt for ${c.name}") },
+            title = { Text(if (paymentMode) "Record payment for ${c.name}" else "Add debt for ${c.name}") },
             text = { OutlinedTextField(amount, { amount = it }, label = { Text("Amount (TZS)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
             confirmButton = { TextButton(onClick = {
-                amount.toLongOrNull()?.takeIf { it > 0 }?.let { onDebt(c, it) }
+                amount.toLongOrNull()?.takeIf { it > 0 }?.let { if (paymentMode) onPayment(c, it) else onDebt(c, it) }
                 selected = null
-            }) { Text("Save") } },
+            }) { Text(if (paymentMode) "Record payment" else "Save debt") } },
             dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancel") } }
         )
     }
